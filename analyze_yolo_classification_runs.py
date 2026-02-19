@@ -2,15 +2,11 @@
 # -*- coding: utf-8 -*-
 
 """
-Analyze & compare YOLO11 classification runs (no MLflow).
-- Reads args.yaml + results.csv under each run directory.
-- Builds a summary table of hyperparams + metrics.
-- Generates an interactive HTML report with Plotly:
-  * Top-1 Accuracy vs Epoch (per run)
-  * Top-5 Accuracy vs Epoch (per run, if available)
-  * Loss vs Epoch (per run, if available)
-  * Hyperparameter/metrics summary table
-- Exports summary.csv for spreadsheet work.
+Analyze & compare YOLO11 classification runs.
+Reads args.yaml + results.csv from each run directory, builds a summary
+of hyperparams/metrics, and outputs:
+  - summary.csv
+  - report.html (interactive Plotly dashboard)
 
 Usage:
     python analyze_yolo_classification_runs.py --runs-dir path/to/runs --out-dir analysis_output
@@ -26,11 +22,7 @@ from typing import Dict, Optional, List
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-# -------------------------------
-# Helpers
-# -------------------------------
-
-# Common column aliases seen in YOLO classification results
+# Column name aliases across different YOLO versions
 ACC1_ALIASES = [
     "top1_acc", "top1", "accuracy", "acc", "val/accuracy",
     "metrics/accuracy", "metrics/top1", "val/top1", "cls_acc", "metrics/accuracy_top1"
@@ -41,23 +33,22 @@ ACC5_ALIASES = [
 LOSS_ALIASES = [
     "val/loss", "loss", "train/loss", "metrics/loss", "cls_loss"
 ]
-# Learning rate per group in results.csv
 LR_GROUP_ALIASES = ["lr/pg0", "lr/pg1", "lr/pg2", "pg0", "pg1", "pg2"]
-
-# Training time column in results.csv
 TIME_ALIASES = ["time", "training_time", "elapsed_time"]
 LR_ALIASES = ["lr/pg0", "lr/pg1", "lr/pg2", "lr1", "lr2", "pg0", "pg1", "pg2"]
 EPOCH_ALIASES = ["epoch", "epochs", "Epoch"]
 
+
 def first_present(df: pd.DataFrame, candidates: List[str]) -> Optional[str]:
-    """Return the first column name from candidates that exists in df (exact match)."""
+    """Return the first column name from candidates that exists in df."""
     for c in candidates:
         if c in df.columns:
             return c
     return None
 
+
 def load_run(run_path: str) -> Optional[Dict]:
-    """Load a run directory containing args.yaml and results.csv."""
+    """Load a run directory (args.yaml + results.csv)."""
     args_path = os.path.join(run_path, "args.yaml")
     results_path = os.path.join(run_path, "results.csv")
 
@@ -71,13 +62,12 @@ def load_run(run_path: str) -> Optional[Dict]:
     if df.empty:
         return None
 
-    # Normalize epoch column if missing by using row index
+    # Use row index as epoch if the column is missing
     epoch_col = first_present(df, EPOCH_ALIASES)
     if epoch_col is None:
         df = df.reset_index().rename(columns={"index": "epoch"})
         epoch_col = "epoch"
 
-    # Ensure integer epochs where possible
     try:
         df[epoch_col] = df[epoch_col].astype(int)
     except Exception:
@@ -90,15 +80,13 @@ def load_run(run_path: str) -> Optional[Dict]:
         "epoch_col": epoch_col
     }
 
+
 def format_float(x, ndigits=4):
     try:
         return float(x)
     except Exception:
         return None
 
-# -------------------------------
-# Core
-# -------------------------------
 
 def analyze(runs_dir: str, out_dir: str):
     os.makedirs(out_dir, exist_ok=True)
@@ -114,7 +102,6 @@ def analyze(runs_dir: str, out_dir: str):
         print("No valid runs found (need args.yaml + results.csv in each subfolder).", file=sys.stderr)
         sys.exit(1)
 
-    # Build summaries + long-form data for plots
     summaries = []
     acc1_series = []
     acc5_series = []
@@ -127,7 +114,6 @@ def analyze(runs_dir: str, out_dir: str):
         epoch_col = run["epoch_col"]
 
         acc1_col = first_present(df, ACC1_ALIASES)
-        # Learning rate per parameter group
         lr0_col = first_present(df, ["lr/pg0", "pg0"])
         lr1_col = first_present(df, ["lr/pg1", "pg1"])
         lr2_col = first_present(df, ["lr/pg2", "pg2"])
@@ -136,28 +122,24 @@ def analyze(runs_dir: str, out_dir: str):
         lr1_val = format_float(df[lr1_col].iloc[-1]) if lr1_col else None
         lr2_val = format_float(df[lr2_col].iloc[-1]) if lr2_col else None
 
-        # Training time
         time_col = first_present(df, TIME_ALIASES)
         total_time = format_float(df[time_col].iloc[-1]) if time_col else None
         acc5_col = first_present(df, ACC5_ALIASES)
         loss_col = first_present(df, LOSS_ALIASES)
 
-        # Compute best/last metrics
         best_acc1, best_acc1_epoch, last_acc1 = None, None, None
         best_acc5, best_acc5_epoch, last_acc5 = None, None, None
         last_loss = None
-        # Differences last - best
         diff_top1 = None
         diff_top5 = None
         diff_loss = None
+
         if acc1_col:
             best_idx = df[acc1_col].idxmax()
             best_acc1 = format_float(df.loc[best_idx, acc1_col])
             best_acc1_epoch = int(df.loc[best_idx, epoch_col])
             last_acc1 = format_float(df[acc1_col].iloc[-1])
-            # Differences last - best
             diff_top1 = format_float(last_acc1 - best_acc1)
-            # Store curve
             acc1_series.append(
                 pd.DataFrame({
                     "epoch": df[epoch_col],
@@ -172,9 +154,7 @@ def analyze(runs_dir: str, out_dir: str):
             best_acc5 = format_float(df.loc[best_idx5, acc5_col])
             best_acc5_epoch = int(df.loc[best_idx5, epoch_col])
             last_acc5 = format_float(df[acc5_col].iloc[-1])
-            # Differences last - best
             diff_top5 = format_float(last_acc5 - best_acc5)
-            # Store curve
             acc5_series.append(
                 pd.DataFrame({
                     "epoch": df[epoch_col],
@@ -186,7 +166,6 @@ def analyze(runs_dir: str, out_dir: str):
 
         if loss_col:
             last_loss = format_float(df[loss_col].iloc[-1])
-            # Differences last - best (requires best_idx from acc1_col)
             if acc1_col:
                 diff_loss = format_float(last_loss - df.loc[best_idx, loss_col])
             loss_series.append(
@@ -198,7 +177,6 @@ def analyze(runs_dir: str, out_dir: str):
                 })
             )
 
-        # Summaries (hyperparams vary by YOLO version; grab common ones safely)
         summaries.append({
             "run": run_name,
             "epochs_cfg": args.get("epochs"),
@@ -230,7 +208,7 @@ def analyze(runs_dir: str, out_dir: str):
             "degrees": args.get("degrees"),
             "scale": args.get("scale"),
             "shear": args.get("shear"),
-            "perspevtive": args.get("perspective"),
+            "perspective": args.get("perspective"),
             "mosaic": args.get("mosaic"),
             "erasing": args.get("erasing")
         })
@@ -239,10 +217,7 @@ def analyze(runs_dir: str, out_dir: str):
     summary_csv = os.path.join(out_dir, "summary.csv")
     summary_df.to_csv(summary_csv, index=False)
 
-    # -------------------------------
-    # Build interactive HTML
-    # -------------------------------
-    # Create figures (Top-1, Top-5, Loss) only if we have data
+    # Build interactive HTML report
     def line_figure(series_list: List[pd.DataFrame], title: str, y_title: str) -> Optional[go.Figure]:
         if not series_list:
             return None
@@ -261,17 +236,14 @@ def analyze(runs_dir: str, out_dir: str):
     acc5_fig = line_figure(acc5_series, "Top-5 Accuracy vs Epoch", "Top-5 Accuracy")
     loss_fig = line_figure(loss_series, "Loss vs Epoch", "Loss")
 
-    # Compose single HTML
     html_path = os.path.join(out_dir, "report.html")
     with open(html_path, "w", encoding="utf-8") as f:
         f.write("<!doctype html><html><head><meta charset='utf-8'>")
         f.write("<title>YOLO Classification Run Comparison</title>")
-        # Load Plotly once via CDN for a lightweight file; set to 'cdn' per figure where needed.
         f.write("</head><body style='max-width:1200px;margin:40px auto;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;'>")
         f.write("<h1>YOLO Classification Run Comparison</h1>")
 
         f.write("<h2>Hyperparameters & Metrics Summary</h2>")
-        # Basic styling for table readability
         f.write("""
         <style>
         table {border-collapse: collapse; width: 100%;}
@@ -279,10 +251,8 @@ def analyze(runs_dir: str, out_dir: str):
         th {background: #f3f4f6;}
         </style>
         """)
-        # Format floats to 4 decimals in HTML
         f.write(summary_df.to_html(index=False, na_rep="", float_format=lambda x: f"{x:.4f}"))
-        
-        # Table for last vs best differences
+
         diff_cols = ["run", "diff_top1", "diff_top5", "diff_loss"]
         diff_df = summary_df[diff_cols]
 
@@ -296,7 +266,6 @@ def analyze(runs_dir: str, out_dir: str):
         """)
         f.write(diff_df.to_html(index=False, na_rep="", float_format=lambda x: f"{x:.4f}", classes="diff"))
 
-        # Insert figures
         if acc1_fig:
             f.write("<h2 style='margin-top:32px;'>Top-1 Accuracy</h2>")
             f.write(acc1_fig.to_html(full_html=False, include_plotlyjs='cdn'))
@@ -321,9 +290,6 @@ def analyze(runs_dir: str, out_dir: str):
     print(f"✅ Report: {html_path}")
     print(f"✅ Summary CSV: {summary_csv}")
 
-# -------------------------------
-# CLI
-# -------------------------------
 
 def main():
     parser = argparse.ArgumentParser(description="Compare YOLO11 classification runs without MLflow.")
@@ -334,6 +300,7 @@ def main():
     args = parser.parse_args()
 
     analyze(args.runs_dir, args.out_dir)
+
 
 if __name__ == "__main__":
     main()

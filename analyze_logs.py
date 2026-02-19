@@ -7,7 +7,7 @@ import seaborn as sns
 from datetime import datetime
 
 def generate_summary_report(df, output_folder):
-    """Generates a text-based summary report of the analysis."""
+    """Text-based summary report: per-model stats and per-run breakdowns."""
     report_path = os.path.join(output_folder, "summary_report.txt")
     with open(report_path, 'w') as f:
         f.write("="*80 + "\n")
@@ -51,7 +51,7 @@ def generate_summary_report(df, output_folder):
     print(f"✅ Summary report saved to: {report_path}")
 
 def plot_status_comparison(df, output_folder):
-    """Plots a bar chart comparing recognition statuses across runs."""
+    """Bar chart of recognition statuses across runs."""
     plt.figure(figsize=(14, 8))
     sns.countplot(data=df, x='run_label', hue='status', order=sorted(df['run_label'].unique()))
     plt.title('Comparison of Recognition Status Across Runs', fontsize=16)
@@ -66,7 +66,7 @@ def plot_status_comparison(df, output_folder):
     print(f"✅ Status comparison plot saved to: {plot_path}")
 
 def plot_confidence_distribution(df, output_folder):
-    """Plots a boxplot of confidence scores for 'Recognized' images."""
+    """Boxplot of confidence scores for recognized images."""
     recognized_df = df[df['status'] == 'Recognized'].copy()
     if recognized_df.empty:
         print("⚠️ Skipping confidence distribution plot: No 'Recognized' images found.")
@@ -98,7 +98,7 @@ def main(args):
                 print(f"⚠️ Warning: Skipping '{log_file}' as it's an old log format without 'face_recognition_model_name'.")
                 continue
             
-            # Extract timestamp from the parent folder's name
+            # Pull the run timestamp from the parent folder name
             folder_name = os.path.basename(os.path.dirname(log_file))
             try:
                 run_id = folder_name.split('_')[-1].replace('-results', '')

@@ -6,7 +6,7 @@ import sys
 import csv
 from ultralytics import YOLO
 from datetime import datetime
-import yolo_config 
+import yolo_config
 
 class FaceRecognizer:
     def __init__(self, detection_path, recognition_path):
@@ -45,16 +45,14 @@ class FaceRecognizer:
                     cv2.putText(frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
         return frame, primary_name, primary_confidence, face_count
 
-# ==============================================================================
-# Function to process a folder of images
-# ==============================================================================
+
 def process_folder(recognizer, input_path, output_path, threshold, log_file, model_name):
     print(f"Processing folder: {input_path}")
     print(f"Using model: {model_name}")
     print(f"Results will be saved in: {output_path}")
     os.makedirs(output_path, exist_ok=True)
     print(f"Analysis log will be saved to: {log_file}")
-    
+
     current_date = datetime.now().strftime(yolo_config.FILENAME_DATE_FORMAT)
     name_counters = {}
     multiple_faces_counter = 0
@@ -74,7 +72,7 @@ def process_folder(recognizer, input_path, output_path, threshold, log_file, mod
             if frame is None:
                 print(f"⚠️ Warning: Could not read image {image_path}. Skipping.")
                 continue
-            
+
             annotated_frame, primary_name, primary_confidence, face_count = recognizer.process_frame(frame, threshold)
             original_filename = os.path.basename(image_path)
             _, extension = os.path.splitext(original_filename)
@@ -97,7 +95,7 @@ def process_folder(recognizer, input_path, output_path, threshold, log_file, mod
                 confidence_percent = int(primary_confidence * 100)
                 new_filename = f"{primary_name}-{current_count}({confidence_percent}%)({current_date}){extension}"
                 full_save_path = os.path.join(target_folder, new_filename)
-            
+
             cv2.imwrite(full_save_path, annotated_frame)
             print(f"  -> Processed '{original_filename}'. Saved to '{full_save_path}'")
             log_row = [
@@ -108,9 +106,7 @@ def process_folder(recognizer, input_path, output_path, threshold, log_file, mod
             log_writer.writerow(log_row)
     print("\n✅ Folder processing complete.")
 
-# ==============================================================================
-# Function to process a live camera feed
-# ==============================================================================
+
 def process_live_feed(recognizer, video_source, threshold):
     print(f"Starting live feed from camera index: {video_source}")
     cap = cv2.VideoCapture(video_source)
@@ -130,34 +126,31 @@ def process_live_feed(recognizer, video_source, threshold):
     cv2.destroyAllWindows()
     print("Application closed.")
 
-# ==============================================================================
-# MAIN SCRIPT LOGIC
-# ==============================================================================
+
 def main(args):
     run_timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    
-    # Using model paths from yolo_config file
+
     recognizer = FaceRecognizer(
-        detection_path=yolo_config.YOLO_DETECTION_MODEL_PATH, 
-        recognition_path=yolo_config.YOLO_RECOGNITION_MODEL_PATH 
+        detection_path=yolo_config.YOLO_DETECTION_MODEL_PATH,
+        recognition_path=yolo_config.YOLO_RECOGNITION_MODEL_PATH
     )
-    
+
     if args.source == 'folder':
         if not args.input:
             print("❌ Error: --input argument is required for 'folder' mode.")
             sys.exit(1)
-        
-        top_level_dir = yolo_config.TOP_LEVEL_RESULTS_FOLDER 
+
+        top_level_dir = yolo_config.TOP_LEVEL_RESULTS_FOLDER
         os.makedirs(top_level_dir, exist_ok=True)
-        run_subfolder_name = f"{yolo_config.FACE_RECOGNITION_MODEL_NAME}_{run_timestamp}{yolo_config.OUTPUT_FOLDER_SUFFIX}" 
+        run_subfolder_name = f"{yolo_config.FACE_RECOGNITION_MODEL_NAME}_{run_timestamp}{yolo_config.OUTPUT_FOLDER_SUFFIX}"
         final_run_path = os.path.join(top_level_dir, run_subfolder_name)
-        log_file_path = os.path.join(final_run_path, yolo_config.LOG_FILENAME) 
-        
+        log_file_path = os.path.join(final_run_path, yolo_config.LOG_FILENAME)
+
         process_folder(
             recognizer, args.input, final_run_path, args.threshold,
-            log_file_path, yolo_config.FACE_RECOGNITION_MODEL_NAME 
+            log_file_path, yolo_config.FACE_RECOGNITION_MODEL_NAME
         )
-        
+
     elif args.source == 'live':
         process_live_feed(recognizer, args.video_source, args.threshold)
 
@@ -165,10 +158,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description="Recognize faces from a folder or live feed using YOLO.")
     parser.add_argument("-s", "--source", required=True, choices=['folder', 'live'], help="The source of media: a 'folder' of images or a 'live' camera feed.")
     parser.add_argument("-i", "--input", help="Path to the input folder of photos (REQUIRED for 'folder' source).")
-    
     parser.add_argument("-vs", "--video-source", type=int, default=yolo_config.VIDEO_SOURCE, help=f"Camera index for 'live' source. Default: {yolo_config.VIDEO_SOURCE}")
     parser.add_argument("-t", "--threshold", type=float, default=yolo_config.YOLO_RECOGNITION_CONFIDENCE_THRESHOLD,
                         help=f"Confidence threshold for face recognition. Overrides the config file default ({yolo_config.YOLO_RECOGNITION_CONFIDENCE_THRESHOLD}).")
-    
+
     args = parser.parse_args()
     main(args)

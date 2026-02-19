@@ -1,202 +1,81 @@
-# YOLO11 Face Recognition System for Challenging Conditions
+# YOLO11 Face Recognition
 
-This project presents a comprehensive evaluation of YOLO11 neural networks for face recognition tasks under adverse conditions, including harsh lighting scenarios and facial obstructions. The system implements a two-stage pipeline utilizing separate YOLO11 models for face detection and identity classification. Through systematic experimentation with data augmentation techniques and hyperparameter optimization, I investigate the robustness and performance boundaries of modern architectures when applied to challenging face recognition scenarios.
+Two-stage face recognition pipeline built with YOLO11. A detection model finds faces in the frame, crops them, and passes each crop to a classification model that identifies the person. Tested against challenging conditions — harsh lighting, partial obstructions (glasses, masks, hats).
 
-## System Architecture
+## How it works
 
-The system uses a two-stage approach where each stage has a specialized purpose:
-
-#### Stage 1: Face Detection
-- **Model**: Fine-tuned YOLO11 detection model
-- **Objective**: Robust face localization under varying conditions
-- **Output**: Bounding box coordinates with confidence scores
-
-#### Stage 2: Identity Classification  
-- **Model**: Multiple YOLO11 classification models (experimental variants)
-- **Objective**: Person identification from detected face regions
-- **Output**: Identity predictions with confidence scores
-
-### Experimental Design
-
-#### Model Training Strategy
-
-**Detection Model**:
-- Single fine-tuned YOLO11 model optimized for face detection
-- Focus on robust detection across lighting and occlusion scenarios
-
-**Classification Models**:
-- Multiple experimental variants with different configurations:
-  - Baseline model with standard augmentations
-  - Enhanced augmentation models (HSV manipulation, geometric transforms)
-  - Specialized models for specific challenging conditions
-- Systematic hyperparameter exploration for optimal performance
-
-**Processing Flow:**
 ```
-Input Image → [YOLO11 Detection] → Face Bounding Boxes → [Crop Faces] → 
-Face Regions → [YOLO11 Classification] → Identity + Confidence → Final Result
+Input → [YOLO11 Detection] → Face crops → [YOLO11 Classification] → Name + Confidence
 ```
 
-This separation allows me to:
-- Train detection and classification models independently
-- Optimize each stage for specific challenging conditions
-- Easily swap classification models for comparative experiments
+The detection model locates all faces in a frame and crops them out. Each crop is then independently passed to the classification model, which returns a predicted identity and a confidence score. Results below the confidence threshold are discarded. Outputs are saved to a per-run folder with images sorted by person and a CSV log.
 
-## Project Structure
+Multiple classification models were trained with different augmentation strategies to handle specific conditions. Training used a warmup phase followed by a main run with heavier augmentations to improve convergence.
+
+## Project structure
 
 ```
 yolo-faceID/
-├── yolo_face_recognizer.py           # Main recognition script
-├── yolo_config.py                    # Configuration
-├── analyze_logs.py                   # Model performance analysis tool
-├── analyze_yolo_classification_runs.py  # Training analysis tool
+├── yolo_face_recognizer.py              # main script — detection + classification pipeline
+├── yolo_config.py                       # model paths, thresholds, output settings
+├── analyze_logs.py                      # analyze recognition run logs
+├── analyze_yolo_classification_runs.py  # compare training runs, generate HTML report
 ├── models/
-│   ├── yolo11_detection_model        # Detection model
-│   └── yolo11l_cls_models/           # Classification models
-        ├── main/
-        └── warmup/         
-└── recognition_runs/                 # Results of the individual batch runs
-    ├── model_timestamp-results/
-    │   ├── person_folders/
-    │   ├── unknown/
-    │   ├── multiple_faces/
-    │   └── recognition_log.csv
-    └── analysis_results/
+│   ├── yolo11_detection_model/          # fine-tuned face detector
+│   └── yolo11l_cls_models/
+│       ├── main/                        # final trained classifiers
+│       └── warmup/                      # warmup checkpoints
+└── training-colab-notebooks/           # Colab training notebooks
 ```
 
-### Core Scripts
+## Setup
 
-**`yolo_face_recognizer.py`** - The main recognition engine
-- Implements the two-stage detection and classification pipeline
-- Supports both real-time camera processing and batch image analysis
-- Automatically organizes results by recognized individuals
-- Generates comprehensive CSV logs for each experimental run
-
-**`yolo_config.py`** - Centralized configuration system
-- Model paths and identifiers
-- Processing parameters and thresholds
-- Output formatting and organization settings
-
-**`analyze_logs.py`** - Performance analysis tool
-- Compares recognition rates across different model configurations
-- Generates statistical summaries and visualizations
-- Produces detailed reports on model performance under various conditions
-
-**`analyze_yolo_classification_runs.py`** - Training analysis framework
-- Analyzes multiple training experiments with different hyperparameters
-- Creates interactive HTML reports comparing training curves
-- Helps identify optimal configurations for challenging conditions
-
-## Experimental Models
-
-### Detection Model
-I fine-tuned a single YOLO11 detection model specifically for robust face detection across various lighting conditions and partial occlusions.
-
-### Classification Models
-I trained multiple YOLO11 classification models with different configurations to handle challenging conditions. Some models were trained using a **warmup strategy** to ensure stable convergence and optimal performance:
-
-- **Baseline Model**: Standard augmentations for controlled conditions
-- **Enhanced Lighting Model**: Optimized HSV augmentations for lighting robustness
-- **Occlusion-Robust Model**: Special augmentations including random erasing
-- **General Robust Model**: Combined augmentation strategies for overall robustness
-
-Key augmentation parameters I experimented with:
-```python
-hsv_s:          # HSV saturation adjustment for lighting robustness  
-hsv_v:          # HSV value adjustment for brightness variations
-degrees:        # Rotation augmentation for pose variation
-scale:          # Scale variation for distance robustness
-shear:          # Shear transformation for geometric robustness
-perspective:    # Perspective transformation
-fliplr:         # Horizontal flip probability
-erasing:        # Random erasing for occlusion simulation
-```
-
-The warmup training strategy helped achieve better convergence by gradually increasing learning rates during initial epochs, which was particularly important for the challenging condition datasets.
-
-## Quick Setup and Usage
-
-### Installation
-
+**1. Install dependencies**
 ```bash
-# Install required dependencies
 pip install ultralytics opencv-python pandas matplotlib seaborn plotly pyyaml
 ```
 
-### Configuration
+**2. Add your models**
 
-Edit `yolo_config.py` to specify your model paths:
+Place your trained `.pt` model files in the `models/` directory and update the paths in `yolo_config.py`:
+
 ```python
-FACE_RECOGNITION_MODEL_NAME = 'yolo_recognizer_final_augmentations'
-YOLO_DETECTION_MODEL_PATH = 'models/face_detector_model.pt'
-YOLO_RECOGNITION_MODEL_PATH = 'models/yolo11l_recognizer_*/weights/model.pt'
-YOLO_RECOGNITION_CONFIDENCE_THRESHOLD = 0.70
+YOLO_DETECTION_MODEL_PATH = 'models/yolo11_detection_model/your_detector.pt'
+YOLO_RECOGNITION_MODEL_PATH = 'models/yolo11_cls_models/main/your_classifier.pt'
 ```
 
-### Basic Usage
+The detection model expects a YOLO11 object detection model fine-tuned on faces. The classification model expects a YOLO11 classification model trained on your target identities — one class per person.
 
-#### Real-Time Testing
+**3. Set the confidence threshold** (optional)
+
+```python
+YOLO_RECOGNITION_CONFIDENCE_THRESHOLD = 0.70  # raise to reduce false positives
+```
+
+Can also be overridden at runtime with `-t`.
+
+**4. Camera index** (for live mode, optional)
+
+```python
+VIDEO_SOURCE = 0  # 0 = default webcam, change if using an external camera
+```
+
+## Usage
+
+**Live camera**
 ```bash
-python3 yolo_face_recognizer.py -s live [-vs CAMERA_INDEX] [-t THRESHOLD]
+python yolo_face_recognizer.py -s live [-vs CAMERA_INDEX] [-t THRESHOLD]
 ```
 
-**Parameters**:
-- `-vs`: Camera source selection (0=primary, 1=secondary)
-- `-t`: Confidence threshold for challenging condition testing (0.5=permissive, 0.9=strict)
-
-**Use Cases**:
-- Interactive performance demonstration
-- Real-time robustness evaluation
-- Qualitative assessment under varying lighting conditions
-
-#### Batch Processing
+**Batch folder**
 ```bash
-python3 yolo_face_recognizer.py -s folder -i /path/to/test_dataset [-t THRESHOLD]
+python yolo_face_recognizer.py -s folder -i /path/to/images [-t THRESHOLD]
 ```
 
-**Output Structure**:
-```
-recognition_runs/
-└── yolo__recognizer_final_augmentations_YYYY-MM-DD_HH-MM-SS-results/
-    ├── person_1/                    # Successfully recognized individuals
-    ├── person_2/
-    ├── unknown/                     # Sub-threshold detections
-    ├── multiple_faces/              # Multi-face scenarios
-    └── recognition_log.csv          # Detailed performance metrics
-```
+Results are saved to `recognition_runs/`, sorted into per-person folders with a CSV log.
 
-#### Systematic Threshold Analysis
+**Analyze results**
 ```bash
-# Evaluate performance across confidence thresholds
-for threshold in 0.5 0.6 0.7 0.8 0.9; do
-    python3 yolo_face_recognizer.py -s folder -i challenging_dataset/ -t $threshold
-done
+python analyze_logs.py -i recognition_runs/
+python analyze_yolo_classification_runs.py --runs-dir training_runs/ --out-dir analysis/
 ```
-
-### Performance Analysis and Model Comparison
-
-#### Recognition Performance Analysis
-```bash
-python3 analyze_logs.py -i recognition_runs/
-```
-
-**Generated Outputs**:
-- **`summary_report.txt`**: Comprehensive performance analysis including:
-  - Model-level recognition rates and confidence statistics
-  - Individual run breakdowns with per-person accuracy
-  - Comparative analysis across different experimental conditions
-
-- **`plot_status_comparison.png`**: Visual comparison of recognition statuses
-- **`plot_confidence_distribution.png`**: Statistical confidence analysis
-
-#### Training Run Analysis
-```bash
-python3 analyze_yolo_classification_runs.py --runs-dir training_experiments/ --out-dir analysis_results/
-```
-
-**Generated Outputs**:
-- **`report.html`**: Interactive analysis dashboard featuring:
-  - Training curve comparisons (accuracy, loss progression)
-  - Hyperparameter correlation analysis
-  - Performance metric summaries
-- **`summary.csv`**: Tabulated experimental results for statistical analysis

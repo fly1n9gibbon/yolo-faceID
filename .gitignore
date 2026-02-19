@@ -24,6 +24,9 @@ dist/
 *.sublime-project
 *.sublime-workspace
 
+# AI assistant metadata
+.claude/
+
 # OS files
 .DS_Store
 Thumbs.db
@@ -35,13 +38,7 @@ config.yaml
 # Jupyter Notebook checkpoints
 .ipynb_checkpoints/
 
-# Ignore Python cache and environment folders
-__pycache__/
-*.pyc
-env/
-venv/
-
-# Ignore unwanted files and folders
+# Project-specific ignores
 some_docs/
 data/
 images_to_recognize/
@@ -52,4 +49,3 @@ models_full/
 all_yolo_recognition_runs_comparision/
 some_scripts/
 WARP.md
-
